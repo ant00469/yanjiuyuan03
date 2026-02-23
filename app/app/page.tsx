@@ -1,36 +1,19 @@
 import { createServerSupabaseClient } from '@/utils/supabase/server'
 import AppClient from './page_client'
 
+export const metadata = {
+  title: '颜究院 - AI颜值鉴定',
+  description: 'AI颜值分析，发现你的历史原型',
+}
+
 export default async function AppPage() {
   const supabase = createServerSupabaseClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // layout already redirects when !user, but keep it safe
-  if (!user) {
-    return null
-  }
+  // layout 已经处理未登录重定向，这里做安全兜底
+  if (!user) return null
 
-  const { data: paidOrder } = await supabase
-    .from('orders')
-    .select('id,out_trade_no,status,amount_yuan,created_at')
-    .eq('status', 'paid')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  return (
-    <AppClient
-      userId={user.id}
-      userEmail={user.email || ''}
-      paidOrder={paidOrder ? {
-        id: paidOrder.id,
-        out_trade_no: paidOrder.out_trade_no,
-        status: paidOrder.status,
-        amount_yuan: Number(paidOrder.amount_yuan),
-      } : null}
-    />
-  )
+  return <AppClient userEmail={user.email || ''} />
 }
-
