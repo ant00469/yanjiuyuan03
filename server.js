@@ -84,16 +84,20 @@ async function callQwenVL(imageBase64, mimeType, prompt) {
 const app = express()
 
 // CORS：允许 Next.js 前端域名访问
-const ALLOWED_ORIGINS = [
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  SITE_URL,
-].filter(Boolean)
-
+// 开发：localhost / 127.0.0.1 任意端口均放行（Next.js 可能在 3000/3001/3002 等）
+// 生产：通过 NEXT_PUBLIC_SITE_URL 精确控制
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin) return cb(null, true)          // curl / 服务端调用
-    if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true)
+    if (!origin) return cb(null, true)   // curl / 服务端调用不带 Origin
+
+    // 开发环境：localhost 和 127.0.0.1 任意端口全部放行
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return cb(null, true)
+    }
+
+    // 生产环境：匹配配置的 SITE_URL
+    if (SITE_URL && origin === SITE_URL) return cb(null, true)
+
     cb(new Error(`[CORS] 拒绝来自 ${origin} 的请求`))
   },
   methods: ['GET', 'POST', 'OPTIONS'],
