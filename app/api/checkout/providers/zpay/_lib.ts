@@ -1,67 +1,62 @@
-import crypto from 'crypto'
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const utility = require('utility') as { md5: (str: string) => string }
 
 export type ZpayPayType = 'alipay' | 'wxpay'
 
-export function buildZpaySignString(params: Record<string, string | undefined | null>) {
-  const entries = Object.entries(params)
-    .filter(([key, value]) => {
-      if (key === 'sign' || key === 'sign_type') return false
-      if (value === undefined || value === null) return false
-      if (String(value).length === 0) return false
-      return true
-    })
-    .map(([key, value]) => [key, String(value)] as const)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-
-  return entries.map(([k, v]) => `${k}=${v}`).join('&')
+/**
+ * zpay 签名规则：
+ *   按参数名 ASCII 排序（a-z），sign、sign_type、空值不参与签名
+ *   拼接成 a=b&c=d 格式，不做 URL 编码
+ */
+export function buildZpaySignString(params: Record<string, string | undefined | null>): string {
+  const sPara: [string, string][] = []
+  for (const key in params) {
+    const value = params[key]
+    if (!value || key === 'sign' || key === 'sign_type') continue
+    sPara.push([key, String(value)])
+  }
+  sPara.sort()
+  let prestr = ''
+  for (let i = 0; i < sPara.length; i++) {
+    const [k, v] = sPara[i]
+    prestr += i === sPara.length - 1 ? `${k}=${v}` : `${k}=${v}&`
+  }
+  return prestr
 }
 
-export function md5Lower(input: string) {
-  return crypto.createHash('md5').update(input, 'utf8').digest('hex').toLowerCase()
+/** MD5 签名，与 zpay 官方示例 utility.md5(str + key) 完全一致 */
+export function md5Sign(str: string): string {
+  return utility.md5(str)
 }
 
+/**
+ * 拼接 zpay 跳转 URL（与官方示例一致）：
+ *   result = gateway + '?' + str + '&sign=' + sign + '&sign_type=MD5'
+ */
 export function buildZpayUrl({
-  gateway,
-  params,
-  key,
+  gateway, params, key,
 }: {
   gateway: string
   params: Record<string, string | undefined | null>
   key: string
-}) {
-  const signStr = buildZpaySignString(params)
-  const sign = md5Lower(signStr + key)
-
-  const urlParams = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) {
-    if (v === undefined || v === null) continue
-    if (String(v).length === 0) continue
-    urlParams.set(k, String(v))
-  }
-  urlParams.set('sign', sign)
-  urlParams.set('sign_type', 'MD5')
-
-  return `${gateway}?${urlParams.toString()}`
+}): string {
+  const str  = buildZpaySignString(params)
+  const sign = md5Sign(str + key)
+  return `${gateway}?${str}&sign=${sign}&sign_type=MD5`
 }
 
-export function safeMoneyYuan(value: number) {
-  // keep 2 decimals max; zpay wants a string like "0.50"
+/** 金额格式化：保留两位小数 */
+export function safeMoneyYuan(value: number): string {
   return value.toFixed(2)
 }
 
-export function generateOutTradeNo() {
-  // YYYYMMDDHHmmss + 3 random digits
+/** 订单号：YYYYMMDDHHmmss + 3位随机数 */
+export function generateOutTradeNo(): string {
   const d = new Date()
   const pad2 = (n: number) => String(n).padStart(2, '0')
   const pad3 = (n: number) => String(n).padStart(3, '0')
   const ts =
-    `${d.getFullYear()}` +
-    `${pad2(d.getMonth() + 1)}` +
-    `${pad2(d.getDate())}` +
-    `${pad2(d.getHours())}` +
-    `${pad2(d.getMinutes())}` +
-    `${pad2(d.getSeconds())}`
-  const rnd = pad3(Math.floor(Math.random() * 1000))
-  return `${ts}${rnd}`
+    `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}` +
+    `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
+  return `${ts}${pad3(Math.floor(Math.random() * 1000))}`
 }
-
